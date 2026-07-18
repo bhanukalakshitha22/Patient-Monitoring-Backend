@@ -1,0 +1,67 @@
+import uuid
+from datetime import datetime, timezone
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.models.report import ExtractionStatus, Report, ReportType
+
+
+async def create_report(
+    db: AsyncSession,
+    *,
+    patient_id: uuid.UUID,
+    uploaded_by: uuid.UUID,
+    original_filename: str,
+    storage_path: str,
+    mime_type: str,
+    size_bytes: int,
+) -> Report:
+    report = Report(
+        patient_id=patient_id,
+        uploaded_by=uploaded_by,
+        original_filename=original_filename,
+        storage_path=storage_path,
+        mime_type=mime_type,
+        size_bytes=size_bytes,
+        extraction_status=ExtractionStatus.PENDING,
+    )
+    db.add(report)
+    await db.commit()
+    await db.refresh(report)
+    return report
+
+
+async def get_by_id(db: AsyncSession, report_id: uuid.UUID) -> Report | None:
+    return await db.get(Report, report_id)
+
+
+async def update_extraction_result(
+    db: AsyncSession,
+    *,
+    report: Report,
+    report_type: ReportType | None,
+    extraction_status: ExtractionStatus,
+    raw_extraction: dict[str, Any] | None,
+) -> Report:
+    report.report_type = report_type
+    report.extraction_status = extraction_status
+    report.raw_extraction = raw_extraction
+    await db.commit()
+    await db.refresh(report)
+    return report
+
+
+async def confirm_report(
+    db: AsyncSession,
+    *,
+    report: Report,
+    confirmed_data: dict[str, Any],
+    confirmed_by: uuid.UUID,
+) -> Report:
+    report.confirmed_data = confirmed_data
+    report.confirmed_by = confirmed_by
+    report.confirmed_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(report)
+    return report

@@ -22,6 +22,10 @@ class DischargeSummaryFields(BaseModel):
     discharge_date: str | None = None
     medications: list[Medication] = Field(default_factory=list)
     follow_up_instructions: str | None = None
+    condition_at_discharge: str | None = None
+    surgery_notes: str | None = None
+    treatment_given: str | None = None
+    investigation_summary: str | None = None
 
 
 class PrescriptionFields(BaseModel):

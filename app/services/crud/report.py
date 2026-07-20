@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.report import ExtractionStatus, Report, ReportType
@@ -34,6 +35,13 @@ async def create_report(
 
 async def get_by_id(db: AsyncSession, report_id: uuid.UUID) -> Report | None:
     return await db.get(Report, report_id)
+
+
+async def get_latest_for_patient(db: AsyncSession, patient_id: uuid.UUID) -> Report | None:
+    result = await db.execute(
+        select(Report).where(Report.patient_id == patient_id).order_by(Report.created_at.desc()).limit(1)
+    )
+    return result.scalars().first()
 
 
 async def update_extraction_result(

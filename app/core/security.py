@@ -14,6 +14,7 @@ _pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 class TokenType(StrEnum):
     ACCESS = "access"
     REFRESH = "refresh"
+    PATIENT_ACCESS = "patient_access"
 
 
 def hash_password(plain_password: str) -> str:
@@ -24,20 +25,27 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     return _pwd_context.verify(plain_password, hashed_password)
 
 
-def create_token(subject: UUID, token_type: TokenType) -> str:
+def create_token(
+    subject: UUID,
+    token_type: TokenType,
+    *,
+    conversation_id: UUID | None = None,
+) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
-    expire_minutes = (
-        settings.access_token_expire_minutes
-        if token_type == TokenType.ACCESS
-        else settings.refresh_token_expire_minutes
-    )
+    expire_minutes = {
+        TokenType.ACCESS: settings.access_token_expire_minutes,
+        TokenType.REFRESH: settings.refresh_token_expire_minutes,
+        TokenType.PATIENT_ACCESS: settings.patient_access_token_expire_minutes,
+    }[token_type]
     payload: dict[str, Any] = {
         "sub": str(subject),
         "type": token_type.value,
         "iat": now,
         "exp": now + timedelta(minutes=expire_minutes),
     }
+    if conversation_id is not None:
+        payload["conversation_id"] = str(conversation_id)
     return jwt.encode(payload, settings.jwt_secret, algorithm=settings.jwt_algorithm)
 
 

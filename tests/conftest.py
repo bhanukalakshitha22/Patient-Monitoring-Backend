@@ -11,6 +11,9 @@ os.environ["JWT_SECRET"] = "test-secret"
 os.environ["FILE_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 os.environ["GEMINI_API_KEY"] = "test-key"
 os.environ["UPLOAD_DIR"] = "./test_uploads"
+# app.core.config loads .env (for LangSmith's own env-var-based config, among others) —
+# set this before that happens so real tracing credentials never apply to test runs.
+os.environ["LANGSMITH_TRACING"] = "false"
 
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
@@ -59,3 +62,8 @@ async def nurse_token(client: AsyncClient) -> str:
 @pytest_asyncio.fixture
 async def admin_token(client: AsyncClient) -> str:
     return await _create_staff_and_login(client, StaffRole.ADMIN, "admin@example.com")
+
+
+@pytest_asyncio.fixture
+async def doctor_token(client: AsyncClient) -> str:
+    return await _create_staff_and_login(client, StaffRole.DOCTOR, "doctor@example.com")

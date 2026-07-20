@@ -1,6 +1,13 @@
 from functools import lru_cache
 
+from dotenv import load_dotenv
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# pydantic-settings parses .env into this module's own Settings fields only — it never
+# populates os.environ, so third-party SDKs that read env vars directly (e.g. langsmith's
+# LANGSMITH_TRACING/LANGSMITH_API_KEY) never see values that only exist in .env. Loading it
+# here too puts every .env key into the real process environment for anyone to read.
+load_dotenv()
 
 
 class Settings(BaseSettings):
@@ -12,6 +19,7 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
     refresh_token_expire_minutes: int = 10080
+    patient_access_token_expire_minutes: int = 1440
 
     file_encryption_key: str
 
@@ -20,6 +28,8 @@ class Settings(BaseSettings):
 
     gemini_api_key: str
     gemini_model: str = "gemini-2.5-flash"
+
+    tavily_api_key: str | None = None
 
     @property
     def max_upload_bytes(self) -> int:

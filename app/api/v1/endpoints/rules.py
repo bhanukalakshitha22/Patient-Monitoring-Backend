@@ -1,3 +1,5 @@
+import uuid
+
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,10 +17,11 @@ _DOCTOR_OR_ADMIN = require_role(StaffRole.DOCTOR, StaffRole.ADMIN)
 
 @router.get("", response_model=list[RuleResponse])
 async def list_rules(
+    patient_id: uuid.UUID | None = None,
     current_user: StaffUser = Depends(_DOCTOR_OR_ADMIN),
     db: AsyncSession = Depends(get_db),
 ) -> list[RuleResponse]:
-    return await rule_crud.list_all(db)
+    return await rule_crud.list_all(db, patient_id=patient_id)
 
 
 @router.post("", response_model=RuleResponse, status_code=status.HTTP_201_CREATED)
@@ -35,6 +38,7 @@ async def create_rule(
         value=payload.value,
         action=payload.action,
         condition_scope=payload.condition_scope,
+        patient_id=payload.patient_id,
         created_by=current_user.id,
     )
     await write_audit_log(

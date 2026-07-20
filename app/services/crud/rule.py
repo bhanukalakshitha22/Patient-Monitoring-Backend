@@ -16,6 +16,7 @@ async def create_rule(
     value: Any,
     action: RuleAction,
     condition_scope: str | None,
+    patient_id: uuid.UUID | None,
     created_by: uuid.UUID,
 ) -> Rule:
     rule = Rule(
@@ -25,6 +26,7 @@ async def create_rule(
         value=value,
         action=action,
         condition_scope=condition_scope,
+        patient_id=patient_id,
         created_by=created_by,
     )
     db.add(rule)
@@ -33,14 +35,30 @@ async def create_rule(
     return rule
 
 
-async def list_active(db: AsyncSession, *, condition_scope: str | None = None) -> list[Rule]:
+def _applies(rule: Rule, *, patient_id: uuid.UUID | None, condition_scope: str | None) -> bool:
+    # Precedence: a rule scoped to this specific patient always applies; otherwise a rule
+    # scoped to a condition applies if it matches; a fully unscoped rule applies to everyone.
+    if rule.patient_id is not None:
+        return rule.patient_id == patient_id
+    if rule.condition_scope is not None:
+        return rule.condition_scope == condition_scope
+    return True
+
+
+async def list_active(
+    db: AsyncSession,
+    *,
+    patient_id: uuid.UUID | None = None,
+    condition_scope: str | None = None,
+) -> list[Rule]:
     result = await db.execute(select(Rule).where(Rule.is_active.is_(True)))
     rules = list(result.scalars().all())
-    if condition_scope is None:
-        return rules
-    return [r for r in rules if r.condition_scope is None or r.condition_scope == condition_scope]
+    return [r for r in rules if _applies(r, patient_id=patient_id, condition_scope=condition_scope)]
 
 
-async def list_all(db: AsyncSession) -> list[Rule]:
-    result = await db.execute(select(Rule).order_by(Rule.created_at.desc()))
+async def list_all(db: AsyncSession, *, patient_id: uuid.UUID | None = None) -> list[Rule]:
+    stmt = select(Rule).order_by(Rule.created_at.desc())
+    if patient_id is not None:
+        stmt = stmt.where(Rule.patient_id == patient_id)
+    result = await db.execute(stmt)
     return list(result.scalars().all())

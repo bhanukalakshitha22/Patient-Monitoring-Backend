@@ -40,7 +40,7 @@ async def check_rules(
 ) -> dict[str, Any]:
     patient = await patient_crud.get_by_id(db, patient_id)
     condition_scope = patient.condition if patient else None
-    rules = await rule_crud.list_active(db, condition_scope=condition_scope)
+    rules = await rule_crud.list_active(db, patient_id=patient_id, condition_scope=condition_scope)
     matched = evaluate_rules(rules, answers)
     return {
         "matched_rules": [{"name": r.name, "action": r.action.value, "field": r.field} for r in matched],

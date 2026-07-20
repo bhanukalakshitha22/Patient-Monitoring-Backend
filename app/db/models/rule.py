@@ -36,6 +36,12 @@ class Rule(UUIDPKMixin, CreatedAtMixin, Base):
         nullable=False,
     )
     condition_scope: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    patient_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("patients.id"),
+        nullable=True,
+        index=True,
+        comment="Null applies broadly (by condition_scope, or globally); set scopes this rule to one patient.",
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("staff_users.id"),

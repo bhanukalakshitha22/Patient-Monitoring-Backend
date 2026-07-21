@@ -31,6 +31,8 @@ class Settings(BaseSettings):
 
     tavily_api_key: str | None = None
 
+    frontend_origin: str = "http://localhost:5173"
+
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024

@@ -84,6 +84,18 @@ async def upload_report(
     return report
 
 
+@router.get("/patients/{patient_id}/reports", response_model=list[ReportResponse])
+async def list_patient_reports(
+    patient_id: uuid.UUID,
+    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    db: AsyncSession = Depends(get_db),
+) -> list[ReportResponse]:
+    patient = await patient_crud.get_by_id(db, patient_id)
+    if patient is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    return await report_crud.list_for_patient(db, patient_id)
+
+
 @router.get("/reports/{report_id}", response_model=ReportResponse)
 async def get_report(
     report_id: uuid.UUID,

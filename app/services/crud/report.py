@@ -44,6 +44,13 @@ async def get_latest_for_patient(db: AsyncSession, patient_id: uuid.UUID) -> Rep
     return result.scalars().first()
 
 
+async def list_for_patient(db: AsyncSession, patient_id: uuid.UUID) -> list[Report]:
+    result = await db.execute(
+        select(Report).where(Report.patient_id == patient_id).order_by(Report.created_at.desc())
+    )
+    return list(result.scalars().all())
+
+
 async def update_extraction_result(
     db: AsyncSession,
     *,

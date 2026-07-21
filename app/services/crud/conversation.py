@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.conversation import Conversation, ConversationStatus
@@ -30,6 +31,15 @@ async def create_conversation(
 
 async def get_by_id(db: AsyncSession, conversation_id: uuid.UUID) -> Conversation | None:
     return await db.get(Conversation, conversation_id)
+
+
+async def list_for_patient(db: AsyncSession, patient_id: uuid.UUID) -> list[Conversation]:
+    result = await db.execute(
+        select(Conversation)
+        .where(Conversation.patient_id == patient_id)
+        .order_by(Conversation.created_at.desc())
+    )
+    return list(result.scalars().all())
 
 
 async def set_status(

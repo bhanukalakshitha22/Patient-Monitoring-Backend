@@ -84,6 +84,36 @@ async def get_conversation(
 
 
 @router.get(
+    "/patients/{patient_id}/conversations", response_model=list[ConversationResponse]
+)
+async def list_patient_conversations(
+    patient_id: uuid.UUID,
+    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    db: AsyncSession = Depends(get_db),
+) -> list[ConversationResponse]:
+    patient = await patient_crud.get_by_id(db, patient_id)
+    if patient is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    return await conversation_crud.list_for_patient(db, patient_id)
+
+
+@router.get(
+    "/patients/{patient_id}/conversations/{conversation_id}/messages",
+    response_model=list[MessageResponse],
+)
+async def list_conversation_messages_for_staff(
+    patient_id: uuid.UUID,
+    conversation_id: uuid.UUID,
+    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    db: AsyncSession = Depends(get_db),
+) -> list[MessageResponse]:
+    conversation = await conversation_crud.get_by_id(db, conversation_id)
+    if conversation is None or conversation.patient_id != patient_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found")
+    return await message_crud.list_messages(db, conversation_id=conversation_id)
+
+
+@router.get(
     "/patient/conversations/{conversation_id}/messages",
     response_model=list[MessageResponse],
 )

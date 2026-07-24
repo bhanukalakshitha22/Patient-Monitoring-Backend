@@ -28,6 +28,10 @@ class RuleCreateRequest(BaseModel):
     )
 
 
+class RuleUpdateRequest(RuleCreateRequest):
+    is_active: bool = True
+
+
 class RuleResponse(BaseModel):
     id: uuid.UUID
     name: str

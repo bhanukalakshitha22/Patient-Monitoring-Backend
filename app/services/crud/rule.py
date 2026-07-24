@@ -39,6 +39,43 @@ async def create_rule(
     return rule
 
 
+async def get_by_id(db: AsyncSession, rule_id: uuid.UUID) -> Rule | None:
+    return await db.get(Rule, rule_id)
+
+
+async def update_rule(
+    db: AsyncSession,
+    *,
+    rule: Rule,
+    name: str,
+    field: str,
+    operator: RuleOperator,
+    value: Any,
+    action: RuleAction,
+    compare_mode: RuleCompareMode,
+    condition_scope: str | None,
+    patient_id: uuid.UUID | None,
+    is_active: bool,
+) -> Rule:
+    rule.name = name
+    rule.field = field.strip().lower()
+    rule.operator = operator
+    rule.value = value
+    rule.action = action
+    rule.compare_mode = compare_mode
+    rule.condition_scope = condition_scope
+    rule.patient_id = patient_id
+    rule.is_active = is_active
+    await db.commit()
+    await db.refresh(rule)
+    return rule
+
+
+async def delete_rule(db: AsyncSession, *, rule: Rule) -> None:
+    await db.delete(rule)
+    await db.commit()
+
+
 def _applies(rule: Rule, *, patient_id: uuid.UUID | None, condition_scope: str | None) -> bool:
     # Precedence: a rule scoped to this specific patient always applies; otherwise a rule
     # scoped to a condition applies if it matches; a fully unscoped rule applies to everyone.

@@ -6,7 +6,10 @@ from app.services.extraction.gemini_client import get_client
 _TOOL_DECLARATIONS = [
     types.FunctionDeclaration(
         name="read_report",
-        description="Look up the patient's latest confirmed medical report for context.",
+        description=(
+            "Look up the patient's latest report of each type (discharge summary, "
+            "prescription, blood report, scan) for context."
+        ),
         parametersJsonSchema={"type": "object", "properties": {}, "required": []},
     ),
     types.FunctionDeclaration(

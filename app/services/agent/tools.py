@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.conversation import ConversationStatus
 from app.db.models.message import MessageSender
+from app.db.models.report import ReportType
 from app.services.agent.rules import evaluate_rules
 from app.services.audit import write_audit_log
 from app.services.crud import bed_request as bed_request_crud
@@ -16,16 +17,29 @@ from app.services.crud import report as report_crud
 from app.services.crud import rule as rule_crud
 
 
+_CONTEXT_REPORT_TYPES = [
+    ReportType.DISCHARGE_SUMMARY,
+    ReportType.PRESCRIPTION,
+    ReportType.BLOOD_REPORT,
+    ReportType.SCAN,
+]
+
+
 async def read_report(db: AsyncSession, *, patient_id: uuid.UUID) -> dict[str, Any]:
-    report = await report_crud.get_latest_for_patient(db, patient_id)
-    if report is None:
+    # Fetch the latest report of EACH recognized type, not just whichever report was
+    # uploaded most recently overall — otherwise a newer blood-report follow-up would
+    # silently displace the discharge summary (which has the diagnosis/meds/follow-up
+    # instructions/wound care the agent should ground check-in questions on), and a
+    # prescription or scan would likewise get dropped just because something else was
+    # uploaded after it.
+    reports_by_type: dict[str, Any] = {}
+    for report_type in _CONTEXT_REPORT_TYPES:
+        report = await report_crud.get_latest_by_type_for_patient(db, patient_id, report_type)
+        reports_by_type[report_type.value] = report.raw_extraction if report else None
+
+    if not any(reports_by_type.values()):
         return {"found": False}
-    data = report.raw_extraction or {}
-    return {
-        "found": True,
-        "report_type": report.report_type.value if report.report_type else None,
-        "data": data,
-    }
+    return {"found": True, "reports": reports_by_type}
 
 
 async def send_message(db: AsyncSession, *, conversation_id: uuid.UUID, content: str) -> dict[str, Any]:

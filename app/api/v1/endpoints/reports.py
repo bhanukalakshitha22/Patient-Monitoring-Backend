@@ -1,16 +1,16 @@
 import uuid
 
-import filetype
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import require_role
-from app.core.config import get_settings
-from app.db.models.report import ExtractionStatus
+from app.api.deps import get_current_patient, require_role
+from app.db.models.patient import Patient
+from app.db.models.report import ExtractionStatus, ReportSource
 from app.db.models.staff_user import StaffRole, StaffUser
 from app.db.session import get_db
 from app.schemas.report import ReportConfirmRequest, ReportResponse
+from app.services import reports as report_ingest
 from app.services.audit import write_audit_log
 from app.services.crud import patient as patient_crud
 from app.services.crud import report as report_crud
@@ -20,8 +20,8 @@ from app.services.storage.local import LocalDiskStorage
 router = APIRouter(tags=["reports"])
 
 _NURSE_OR_ADMIN = require_role(StaffRole.NURSE, StaffRole.ADMIN)
-
-_ALLOWED_MIME_TYPES = {"application/pdf", "image/png", "image/jpeg"}
+# Doctors can view reports/comparisons for context, but only nurse/admin upload/confirm.
+_ANY_STAFF_READ = require_role(StaffRole.NURSE, StaffRole.DOCTOR, StaffRole.ADMIN)
 
 
 @router.post(
@@ -40,54 +40,21 @@ async def upload_report(
     if patient is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
 
-    settings = get_settings()
-    data = await file.read()
-
-    if len(data) > settings.max_upload_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds the {settings.max_upload_mb}MB upload limit",
-        )
-
-    kind = filetype.guess(data)
-    detected_mime = kind.mime if kind else None
-    if detected_mime not in _ALLOWED_MIME_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported file type. Only PDF, PNG, and JPEG are accepted.",
-        )
-
-    storage = LocalDiskStorage()
-    storage_path = await storage.save(file.filename or "report", data)
-
-    report = await report_crud.create_report(
+    report = await report_ingest.ingest_report(
         db,
         patient_id=patient_id,
+        file=file,
         uploaded_by=current_user.id,
-        original_filename=file.filename or "report",
-        storage_path=storage_path,
-        mime_type=detected_mime,
-        size_bytes=len(data),
+        source=ReportSource.STAFF,
     )
-
-    await write_audit_log(
-        db,
-        actor_id=current_user.id,
-        action="report_uploaded",
-        entity_type="report",
-        entity_id=str(report.id),
-        metadata={"patient_id": str(patient_id), "mime_type": detected_mime},
-    )
-
     background_tasks.add_task(extraction_pipeline.run, report.id)
-
     return report
 
 
 @router.get("/patients/{patient_id}/reports", response_model=list[ReportResponse])
 async def list_patient_reports(
     patient_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> list[ReportResponse]:
     patient = await patient_crud.get_by_id(db, patient_id)
@@ -99,7 +66,7 @@ async def list_patient_reports(
 @router.get("/reports/{report_id}", response_model=ReportResponse)
 async def get_report(
     report_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> ReportResponse:
     report = await report_crud.get_by_id(db, report_id)
@@ -145,7 +112,7 @@ async def confirm_report(
 @router.get("/reports/{report_id}/file")
 async def download_report_file(
     report_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     report = await report_crud.get_by_id(db, report_id)
@@ -159,3 +126,33 @@ async def download_report_file(
         media_type=report.mime_type,
         headers={"Content-Disposition": f'attachment; filename="{report.original_filename}"'},
     )
+
+
+@router.post(
+    "/patient/conversations/{conversation_id}/reports",
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def upload_conversation_report(
+    conversation_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    file: UploadFile,
+    patient: Patient = Depends(get_current_patient),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Patient uploads a follow-up report from inside an active chat (via the attach
+    icon in PatientChatPage). Auth is the same conversation-scoped patient token used
+    for messages — no separate upload link/token. The outcome (received / stable /
+    needs-review copy, or a rejection notice) is posted back into this same
+    conversation as a system message once the pipeline finishes; this endpoint only
+    acknowledges receipt.
+    """
+    report = await report_ingest.ingest_report(
+        db,
+        patient_id=patient.id,
+        file=file,
+        uploaded_by=None,
+        source=ReportSource.PATIENT,
+        conversation_id=conversation_id,
+    )
+    background_tasks.add_task(extraction_pipeline.run, report.id)
+    return {"status": "accepted", "report_id": str(report.id)}

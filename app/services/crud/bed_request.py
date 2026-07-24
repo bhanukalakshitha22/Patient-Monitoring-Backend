@@ -8,9 +8,19 @@ from app.db.models.bed_request import BedRequest, BedRequestStatus
 
 
 async def create_bed_request(
-    db: AsyncSession, *, patient_id: uuid.UUID, conversation_id: uuid.UUID, reason: str
+    db: AsyncSession,
+    *,
+    patient_id: uuid.UUID,
+    reason: str,
+    conversation_id: uuid.UUID | None = None,
+    report_id: uuid.UUID | None = None,
 ) -> BedRequest:
-    bed_request = BedRequest(patient_id=patient_id, conversation_id=conversation_id, reason=reason)
+    bed_request = BedRequest(
+        patient_id=patient_id,
+        conversation_id=conversation_id,
+        report_id=report_id,
+        reason=reason,
+    )
     db.add(bed_request)
     await db.commit()
     await db.refresh(bed_request)
@@ -27,6 +37,11 @@ async def list_pending(db: AsyncSession) -> list[BedRequest]:
         .where(BedRequest.status == BedRequestStatus.PENDING_APPROVAL)
         .order_by(BedRequest.created_at)
     )
+    return list(result.scalars().all())
+
+
+async def list_all(db: AsyncSession) -> list[BedRequest]:
+    result = await db.execute(select(BedRequest).order_by(BedRequest.created_at.desc()))
     return list(result.scalars().all())
 
 

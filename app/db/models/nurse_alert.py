@@ -17,8 +17,13 @@ class NurseAlert(UUIDPKMixin, CreatedAtMixin, Base):
     __tablename__ = "nurse_alerts"
 
     patient_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("patients.id"), nullable=False, index=True)
-    conversation_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("conversations.id"), nullable=False, index=True
+    # Exactly one of conversation_id/report_id is set — an alert originates from a live
+    # chat check-in or from a follow-up report comparison, never both.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("conversations.id"), nullable=True, index=True
+    )
+    report_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("reports.id"), nullable=True, index=True
     )
     message: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[NurseAlertStatus] = mapped_column(

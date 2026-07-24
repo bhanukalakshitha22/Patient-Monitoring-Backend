@@ -8,9 +8,19 @@ from app.db.models.nurse_alert import NurseAlert, NurseAlertStatus
 
 
 async def create_nurse_alert(
-    db: AsyncSession, *, patient_id: uuid.UUID, conversation_id: uuid.UUID, message: str
+    db: AsyncSession,
+    *,
+    patient_id: uuid.UUID,
+    message: str,
+    conversation_id: uuid.UUID | None = None,
+    report_id: uuid.UUID | None = None,
 ) -> NurseAlert:
-    alert = NurseAlert(patient_id=patient_id, conversation_id=conversation_id, message=message)
+    alert = NurseAlert(
+        patient_id=patient_id,
+        conversation_id=conversation_id,
+        report_id=report_id,
+        message=message,
+    )
     db.add(alert)
     await db.commit()
     await db.refresh(alert)
@@ -25,6 +35,11 @@ async def list_open(db: AsyncSession) -> list[NurseAlert]:
     result = await db.execute(
         select(NurseAlert).where(NurseAlert.status == NurseAlertStatus.OPEN).order_by(NurseAlert.created_at)
     )
+    return list(result.scalars().all())
+
+
+async def list_all(db: AsyncSession) -> list[NurseAlert]:
+    result = await db.execute(select(NurseAlert).order_by(NurseAlert.created_at.desc()))
     return list(result.scalars().all())
 
 

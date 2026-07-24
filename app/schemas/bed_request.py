@@ -13,7 +13,8 @@ class BedRequestDecisionRequest(BaseModel):
 class BedRequestResponse(BaseModel):
     id: uuid.UUID
     patient_id: uuid.UUID
-    conversation_id: uuid.UUID
+    conversation_id: uuid.UUID | None
+    report_id: uuid.UUID | None
     reason: str
     status: BedRequestStatus
     decided_by: uuid.UUID | None

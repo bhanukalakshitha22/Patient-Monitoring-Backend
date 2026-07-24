@@ -37,6 +37,7 @@ async def create_rule(
         operator=payload.operator,
         value=payload.value,
         action=payload.action,
+        compare_mode=payload.compare_mode,
         condition_scope=payload.condition_scope,
         patient_id=payload.patient_id,
         created_by=current_user.id,

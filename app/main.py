@@ -30,7 +30,7 @@ app.add_middleware(
     allow_origins=[get_settings().frontend_origin],
     # Vite picks the next free port (5174, 5175, ...) when 5173 is already in use, so also
     # allow any localhost port in dev rather than making frontend_origin a moving target.
-    allow_origin_regex="http://localhost:5173",
+    allow_origin_regex=r"^http://localhost:\d+$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

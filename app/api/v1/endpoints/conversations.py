@@ -25,6 +25,8 @@ from app.services.crud import patient as patient_crud
 router = APIRouter(tags=["conversations"])
 
 _NURSE_OR_ADMIN = require_role(StaffRole.NURSE, StaffRole.ADMIN)
+# Doctors can view conversation transcripts for context, but only nurse/admin start one.
+_ANY_STAFF_READ = require_role(StaffRole.NURSE, StaffRole.DOCTOR, StaffRole.ADMIN)
 
 
 @router.post(
@@ -74,7 +76,7 @@ async def create_conversation(
 async def get_conversation(
     patient_id: uuid.UUID,
     conversation_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> ConversationResponse:
     conversation = await conversation_crud.get_by_id(db, conversation_id)
@@ -88,7 +90,7 @@ async def get_conversation(
 )
 async def list_patient_conversations(
     patient_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> list[ConversationResponse]:
     patient = await patient_crud.get_by_id(db, patient_id)
@@ -104,7 +106,7 @@ async def list_patient_conversations(
 async def list_conversation_messages_for_staff(
     patient_id: uuid.UUID,
     conversation_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> list[MessageResponse]:
     conversation = await conversation_crud.get_by_id(db, conversation_id)

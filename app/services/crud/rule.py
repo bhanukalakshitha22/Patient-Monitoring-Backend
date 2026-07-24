@@ -4,7 +4,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models.rule import Rule, RuleAction, RuleOperator
+from app.db.models.rule import Rule, RuleAction, RuleCompareMode, RuleOperator
 
 
 async def create_rule(
@@ -18,16 +18,20 @@ async def create_rule(
     condition_scope: str | None,
     patient_id: uuid.UUID | None,
     created_by: uuid.UUID,
+    compare_mode: RuleCompareMode = RuleCompareMode.ABSOLUTE,
 ) -> Rule:
     rule = Rule(
         name=name,
-        field=field,
+        # Normalize casing so a rule author's "Creatinine" still matches an OCR'd
+        # "creatinine" test name from services/followup/flatten.py.
+        field=field.strip().lower(),
         operator=operator,
         value=value,
         action=action,
         condition_scope=condition_scope,
         patient_id=patient_id,
         created_by=created_by,
+        compare_mode=compare_mode,
     )
     db.add(rule)
     await db.commit()

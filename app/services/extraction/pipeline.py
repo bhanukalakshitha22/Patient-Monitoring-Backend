@@ -1,10 +1,11 @@
 import logging
 import uuid
 
-from app.db.models.report import ExtractionStatus, ReportType
+from app.db.models.report import ExtractionStatus, ReportSource, ReportType
 from app.db.session import AsyncSessionLocal
 from app.services.crud import report as report_crud
 from app.services.extraction import gemini_client
+from app.services.followup import comparison as followup_comparison
 from app.services.extraction.report_types import (
     CONFIDENCE_THRESHOLD,
     EXTRACTION_SCHEMAS,
@@ -54,17 +55,44 @@ async def run(report_id: uuid.UUID) -> None:
             )
             assert isinstance(classification, ClassificationResult)
 
-            if (
-                classification.report_type == ReportType.UNKNOWN
-                or classification.confidence < CONFIDENCE_THRESHOLD
-            ):
-                await report_crud.update_extraction_result(
+            if classification.report_type == ReportType.UNKNOWN:
+                # Guardrail: this isn't any kind of recognized medical report at all
+                # (e.g. a random photo). For a patient upload, reject outright instead
+                # of queuing it for nurse review — there's nothing clinical to review.
+                # A staff upload keeps the old behavior (nurse reviews/reclassifies).
+                if report.source == ReportSource.PATIENT:
+                    report = await report_crud.update_extraction_result(
+                        db,
+                        report=report,
+                        report_type=classification.report_type,
+                        extraction_status=ExtractionStatus.REJECTED,
+                        raw_extraction=None,
+                    )
+                    await followup_comparison.handle_rejected(db, report)
+                else:
+                    await report_crud.update_extraction_result(
+                        db,
+                        report=report,
+                        report_type=classification.report_type,
+                        extraction_status=ExtractionStatus.NEEDS_REVIEW,
+                        raw_extraction=None,
+                    )
+                return
+
+            if classification.confidence < CONFIDENCE_THRESHOLD:
+                # A recognized report type, just not confidently readable — still a
+                # legitimate document, so route to nurse review rather than rejecting.
+                report = await report_crud.update_extraction_result(
                     db,
                     report=report,
                     report_type=classification.report_type,
                     extraction_status=ExtractionStatus.NEEDS_REVIEW,
                     raw_extraction=None,
                 )
+                if report.source == ReportSource.PATIENT:
+                    await followup_comparison.handle_unreadable(
+                        db, report, "report type could not be confidently classified"
+                    )
                 return
 
             schema = EXTRACTION_SCHEMAS[classification.report_type]
@@ -75,19 +103,23 @@ async def run(report_id: uuid.UUID) -> None:
                 response_schema=schema,
             )
 
-            await report_crud.update_extraction_result(
+            report = await report_crud.update_extraction_result(
                 db,
                 report=report,
                 report_type=classification.report_type,
                 extraction_status=ExtractionStatus.EXTRACTED,
                 raw_extraction=extraction.model_dump(mode="json"),
             )
+            if report.source == ReportSource.PATIENT:
+                await followup_comparison.run(db, report)
         except Exception:
             logger.exception("extraction pipeline failed for report %s", report_id)
-            await report_crud.update_extraction_result(
+            report = await report_crud.update_extraction_result(
                 db,
                 report=report,
                 report_type=report.report_type,
                 extraction_status=ExtractionStatus.FAILED,
                 raw_extraction=None,
             )
+            if report.source == ReportSource.PATIENT:
+                await followup_comparison.handle_unreadable(db, report, "extraction failed")

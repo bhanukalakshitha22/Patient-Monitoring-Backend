@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.db.models.rule import RuleAction, RuleOperator
+from app.db.models.rule import RuleAction, RuleCompareMode, RuleOperator
 
 
 class RuleCreateRequest(BaseModel):
@@ -13,6 +13,14 @@ class RuleCreateRequest(BaseModel):
     operator: RuleOperator
     value: Any
     action: RuleAction
+    compare_mode: RuleCompareMode = Field(
+        default=RuleCompareMode.ABSOLUTE,
+        description=(
+            "absolute: compare against the current value. delta: compare against "
+            "(new_value - old_value) — only meaningful for follow-up report comparisons "
+            "where a prior confirmed report exists."
+        ),
+    )
     condition_scope: str | None = None
     patient_id: uuid.UUID | None = Field(
         default=None,
@@ -27,6 +35,7 @@ class RuleResponse(BaseModel):
     operator: RuleOperator
     value: Any
     action: RuleAction
+    compare_mode: RuleCompareMode
     condition_scope: str | None
     patient_id: uuid.UUID | None
     is_active: bool

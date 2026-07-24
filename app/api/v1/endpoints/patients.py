@@ -13,6 +13,9 @@ from app.services.crud import patient as patient_crud
 router = APIRouter(prefix="/patients", tags=["patients"])
 
 _NURSE_OR_ADMIN = require_role(StaffRole.NURSE, StaffRole.ADMIN)
+# Read-only: doctors need patient identity (name) to make sense of who a rule or bed
+# request refers to, but creating/editing patient records stays nurse/admin only.
+_ANY_STAFF_READ = require_role(StaffRole.NURSE, StaffRole.DOCTOR, StaffRole.ADMIN)
 
 
 @router.post("", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
@@ -35,7 +38,7 @@ async def create_patient(
 
 @router.get("", response_model=list[PatientResponse])
 async def list_patients(
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> list[PatientResponse]:
     return await patient_crud.list_patients(db)
@@ -44,7 +47,7 @@ async def list_patients(
 @router.get("/{patient_id}", response_model=PatientResponse)
 async def get_patient(
     patient_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> PatientResponse:
     patient = await patient_crud.get_by_id(db, patient_id)

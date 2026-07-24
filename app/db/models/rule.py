@@ -21,6 +21,14 @@ class RuleAction(str, enum.Enum):
     ALERT_NURSE = "alert_nurse"
 
 
+class RuleCompareMode(str, enum.Enum):
+    # ABSOLUTE: evaluated against the field's current value (chat check-ins; follow-up
+    # reports with no prior baseline). DELTA: evaluated against (new_value - old_value) —
+    # only meaningful for follow-up report comparisons where a prior value exists.
+    ABSOLUTE = "absolute"
+    DELTA = "delta"
+
+
 class Rule(UUIDPKMixin, CreatedAtMixin, Base):
     __tablename__ = "rules"
 
@@ -34,6 +42,15 @@ class Rule(UUIDPKMixin, CreatedAtMixin, Base):
     action: Mapped[RuleAction] = mapped_column(
         Enum(RuleAction, name="rule_action", values_callable=lambda enum_cls: [e.value for e in enum_cls]),
         nullable=False,
+    )
+    compare_mode: Mapped[RuleCompareMode] = mapped_column(
+        Enum(
+            RuleCompareMode,
+            name="rule_compare_mode",
+            values_callable=lambda enum_cls: [e.value for e in enum_cls],
+        ),
+        nullable=False,
+        default=RuleCompareMode.ABSOLUTE,
     )
     condition_scope: Mapped[str | None] = mapped_column(String(500), nullable=True)
     patient_id: Mapped[uuid.UUID | None] = mapped_column(

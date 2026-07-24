@@ -13,20 +13,24 @@ from app.services.crud import nurse_alert as nurse_alert_crud
 router = APIRouter(prefix="/nurse-alerts", tags=["nurse-alerts"])
 
 _NURSE_OR_ADMIN = require_role(StaffRole.NURSE, StaffRole.ADMIN)
+# Admin can view the alert queue but only a nurse actually acknowledges one.
+_NURSE_ONLY = require_role(StaffRole.NURSE)
 
 
 @router.get("", response_model=list[NurseAlertResponse])
-async def list_open_nurse_alerts(
+async def list_nurse_alerts(
     current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
     db: AsyncSession = Depends(get_db),
 ) -> list[NurseAlertResponse]:
-    return await nurse_alert_crud.list_open(db)
+    """Returns both open and acknowledged alerts — the frontend splits them into
+    pending/acknowledged tabs (see pages/AlertsPage.tsx)."""
+    return await nurse_alert_crud.list_all(db)
 
 
 @router.patch("/{alert_id}/acknowledge", response_model=NurseAlertResponse)
 async def acknowledge_nurse_alert(
     alert_id: uuid.UUID,
-    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    current_user: StaffUser = Depends(_NURSE_ONLY),
     db: AsyncSession = Depends(get_db),
 ) -> NurseAlertResponse:
     alert = await nurse_alert_crud.get_by_id(db, alert_id)

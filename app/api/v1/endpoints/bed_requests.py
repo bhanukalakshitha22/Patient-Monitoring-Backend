@@ -17,14 +17,18 @@ from app.services.crud import conversation as conversation_crud
 router = APIRouter(prefix="/bed-requests", tags=["bed-requests"])
 
 _DOCTOR = require_role(StaffRole.DOCTOR)
+# Nurse/admin can see bed request details (read-only) — only a doctor decides one.
+_ANY_STAFF_READ = require_role(StaffRole.NURSE, StaffRole.DOCTOR, StaffRole.ADMIN)
 
 
 @router.get("", response_model=list[BedRequestResponse])
-async def list_pending_bed_requests(
-    current_user: StaffUser = Depends(_DOCTOR),
+async def list_bed_requests(
+    current_user: StaffUser = Depends(_ANY_STAFF_READ),
     db: AsyncSession = Depends(get_db),
 ) -> list[BedRequestResponse]:
-    return await bed_request_crud.list_pending(db)
+    """Returns pending, approved, and rejected requests — the frontend splits them into
+    tabs (see pages/BedRequestsPage.tsx)."""
+    return await bed_request_crud.list_all(db)
 
 
 @router.patch("/{bed_request_id}/decision", response_model=BedRequestResponse)

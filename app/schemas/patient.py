@@ -14,6 +14,10 @@ class PatientCreateRequest(BaseModel):
     )
 
 
+class PatientUpdateRequest(PatientCreateRequest):
+    pass
+
+
 class PatientResponse(BaseModel):
     id: uuid.UUID
     full_name: str

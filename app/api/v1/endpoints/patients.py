@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import require_role
 from app.db.models.staff_user import StaffRole, StaffUser
 from app.db.session import get_db
-from app.schemas.patient import PatientCreateRequest, PatientResponse
+from app.schemas.patient import PatientCreateRequest, PatientResponse, PatientUpdateRequest
 from app.services.audit import write_audit_log
 from app.services.crud import patient as patient_crud
 
@@ -53,4 +53,28 @@ async def get_patient(
     patient = await patient_crud.get_by_id(db, patient_id)
     if patient is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    return patient
+
+
+@router.patch("/{patient_id}", response_model=PatientResponse)
+async def update_patient(
+    patient_id: uuid.UUID,
+    payload: PatientUpdateRequest,
+    current_user: StaffUser = Depends(_NURSE_OR_ADMIN),
+    db: AsyncSession = Depends(get_db),
+) -> PatientResponse:
+    patient = await patient_crud.get_by_id(db, patient_id)
+    if patient is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Patient not found")
+    patient = await patient_crud.update_patient(
+        db, patient=patient, data=payload, updated_by=current_user.id
+    )
+    await write_audit_log(
+        db,
+        actor_id=current_user.id,
+        action="patient_updated",
+        entity_type="patient",
+        entity_id=str(patient.id),
+        metadata={"consent_given": patient.consent_given},
+    )
     return patient
